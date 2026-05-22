@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import Icons from '../../icons';
+import { useAuth } from '../../hooks/useAuth';
 
 const I = Icons;
 
@@ -47,15 +48,50 @@ function PreviewStack() {
 }
 
 export default function ScreenLogin({ onSignIn }) {
-  const [email, setEmail] = useState("minjun@company.co.kr");
-  const [pw, setPw] = useState("••••••••");
+  const { signIn, signUp, signInWithGoogle } = useAuth();
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [email, setEmail] = useState('');
+  const [pw, setPw] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
   const [loading, setLoading] = useState(false);
-  const [remember, setRemember] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const submit = (e) => {
+  function validate() {
+    if (mode === 'signup') {
+      if (pw.length < 8) return '비밀번호는 8자 이상이어야 합니다';
+      if (pw !== pwConfirm) return '비밀번호가 일치하지 않습니다';
+    }
+    return null;
+  }
+
+  const submit = async (e) => {
     e && e.preventDefault();
+    setErrorMsg('');
+
+    const validationError = validate();
+    if (validationError) {
+      setErrorMsg(validationError);
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => { setLoading(false); onSignIn(); }, 650);
+    if (mode === 'login') {
+      const { error } = await signIn(email, pw);
+      setLoading(false);
+      if (error) { setErrorMsg(error); return; }
+      onSignIn();
+    } else {
+      const { error } = await signUp(email, pw);
+      setLoading(false);
+      if (error) { setErrorMsg(error); return; }
+      onSignIn();
+    }
+  };
+
+  const handleGoogle = async () => {
+    setErrorMsg('');
+    const { error } = await signInWithGoogle();
+    if (error) setErrorMsg(error);
   };
 
   return (
@@ -64,7 +100,7 @@ export default function ScreenLogin({ onSignIn }) {
       gridTemplateColumns: "minmax(420px, 1fr) 1.05fr",
       background: "var(--color-background)",
     }}>
-      {/* LEFT — sign-in form */}
+      {/* LEFT — sign-in / sign-up form */}
       <div style={{
         display: "flex", flexDirection: "column",
         padding: "48px 56px",
@@ -83,47 +119,85 @@ export default function ScreenLogin({ onSignIn }) {
         </div>
 
         <div style={{ flex: 1, display: "flex", alignItems: "center" }}>
-          <form onSubmit={submit} style={{ width: "100%", maxWidth: 360 }}>
-            <h1 style={{
-              fontSize: 32, fontWeight: 600, letterSpacing: "-0.025em",
-              color: "var(--fg-1)", margin: "0 0 8px",
-            }}>다시 오신 걸 환영해요</h1>
-            <p style={{ color: "var(--fg-3)", margin: "0 0 32px", fontSize: 15 }}>
-              오늘 해야 할 일을 정리하러 가볼까요?
-            </p>
+          <form onSubmit={submit} noValidate style={{ width: "100%", maxWidth: 360 }}>
+            {mode === 'login' ? (
+              <>
+                <h1 style={{
+                  fontSize: 32, fontWeight: 600, letterSpacing: "-0.025em",
+                  color: "var(--fg-1)", margin: "0 0 8px",
+                }}>다시 오신 걸 환영해요</h1>
+                <p style={{ color: "var(--fg-3)", margin: "0 0 32px", fontSize: 15 }}>
+                  오늘 해야 할 일을 정리하러 가볼까요?
+                </p>
+              </>
+            ) : (
+              <>
+                <h1 style={{
+                  fontSize: 32, fontWeight: 600, letterSpacing: "-0.025em",
+                  color: "var(--fg-1)", margin: "0 0 8px",
+                }}>계정 만들기</h1>
+                <p style={{ color: "var(--fg-3)", margin: "0 0 32px", fontSize: 15 }}>
+                  도담에 가입하여 나만의 할 일을 관리하세요.
+                </p>
+              </>
+            )}
 
             <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               <div className="field">
-                <label>이메일</label>
+                <label htmlFor="email">이메일</label>
                 <input
+                  id="email"
                   className="input"
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="email@example.com"
                   autoComplete="email"
+                  required
                 />
               </div>
 
               <div className="field">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-                  <label>비밀번호</label>
-                  <a href="#" className="link" style={{ fontSize: 13 }}>잊으셨나요?</a>
-                </div>
+                <label htmlFor="password">비밀번호</label>
                 <input
+                  id="password"
                   className="input"
                   type="password"
                   value={pw}
                   onChange={(e) => setPw(e.target.value)}
                   placeholder="••••••••"
-                  autoComplete="current-password"
+                  autoComplete={mode === 'login' ? "current-password" : "new-password"}
+                  required
                 />
               </div>
 
-              <label className={`check ${remember ? "is-checked" : ""}`} style={{ marginTop: 2 }}>
-                <span className="box" onClick={() => setRemember(!remember)}><I.Check /></span>
-                <span className="label" style={{ color: "var(--fg-2)" }}>이 기기 기억하기</span>
-              </label>
+              {mode === 'signup' && (
+                <div className="field">
+                  <label htmlFor="pw-confirm">비밀번호 확인</label>
+                  <input
+                    id="pw-confirm"
+                    className="input"
+                    type="password"
+                    value={pwConfirm}
+                    onChange={(e) => setPwConfirm(e.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              )}
+
+              {/* 오류 메시지 */}
+              {errorMsg && (
+                <div style={{
+                  fontSize: 13, color: "var(--color-danger)",
+                  background: "var(--color-danger-soft, #fef2f2)",
+                  border: "1px solid var(--color-danger)",
+                  borderRadius: 8, padding: "10px 14px",
+                }}>
+                  {errorMsg}
+                </div>
+              )}
 
               <button
                 type="submit"
@@ -131,7 +205,10 @@ export default function ScreenLogin({ onSignIn }) {
                 disabled={loading}
                 style={{ marginTop: 8 }}
               >
-                {loading ? "들어가는 중…" : "로그인"}
+                {loading
+                  ? "들어가는 중…"
+                  : mode === 'login' ? "로그인" : "계정 만들기"
+                }
               </button>
 
               <div style={{
@@ -144,10 +221,20 @@ export default function ScreenLogin({ onSignIn }) {
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <button type="button" className="button button--tertiary button--lg">
+                <button
+                  type="button"
+                  className="button button--tertiary button--lg"
+                  onClick={handleGoogle}
+                >
                   <I.Google size={18} /> Google
                 </button>
-                <button type="button" className="button button--tertiary button--lg">
+                <button
+                  type="button"
+                  className="button button--tertiary button--lg"
+                  disabled
+                  title="준비 중입니다"
+                  style={{ opacity: 0.45, cursor: "not-allowed" }}
+                >
                   <I.Apple size={18} /> Apple
                 </button>
               </div>
@@ -156,7 +243,37 @@ export default function ScreenLogin({ onSignIn }) {
                 color: "var(--fg-3)", fontSize: 13,
                 textAlign: "center", marginTop: 24,
               }}>
-                계정이 없으신가요? <a className="link" href="#">가입하기</a>
+                {mode === 'login' ? (
+                  <>계정이 없으신가요?{' '}
+                    <button
+                      type="button"
+                      className="link"
+                      style={{
+                        background: "none", border: "none", cursor: "pointer",
+                        fontSize: 13, color: "var(--color-accent)", padding: 0,
+                        fontFamily: "inherit",
+                      }}
+                      onClick={() => { setMode('signup'); setErrorMsg(''); }}
+                    >
+                      가입하기
+                    </button>
+                  </>
+                ) : (
+                  <>이미 계정이 있으신가요?{' '}
+                    <button
+                      type="button"
+                      className="link"
+                      style={{
+                        background: "none", border: "none", cursor: "pointer",
+                        fontSize: 13, color: "var(--color-accent)", padding: 0,
+                        fontFamily: "inherit",
+                      }}
+                      onClick={() => { setMode('login'); setErrorMsg(''); }}
+                    >
+                      로그인
+                    </button>
+                  </>
+                )}
               </p>
             </div>
           </form>

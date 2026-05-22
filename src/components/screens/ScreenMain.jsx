@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import Icons from '../../icons';
-import { CATEGORIES, PRIORITIES } from '../../data';
 import { CatPill, PrioChip, RoundCheck, SquareCheck, IconBtn, Kbd } from '../shared';
 
 const I = Icons;
@@ -13,11 +12,34 @@ const VIEW_META = {
   done:     { name: "완료",       sub: "최근 30일",             emptyMsg: "완료된 항목이 없어요." },
 };
 
-function filterTodos(todos, view) {
+// Supabase 데이터 모델과 기존 목업 모델 모두 지원
+// category (신규) | cat (구형), priority | prio, subtasks | subs, due_date | due
+function normalizeTodo(t) {
+  const now = new Date();
+  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today); tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const dueDate = t.due_date ? new Date(t.due_date) : null;
+  const isToday = dueDate && dueDate >= today && dueDate < tomorrow;
+  const isOverdue = dueDate && dueDate < today && !t.done;
+
+  return {
+    ...t,
+    cat: t.category || t.cat,
+    prio: t.priority || t.prio,
+    subs: t.subtasks || t.subs || [],
+    due: t.due_label || (isToday ? '오늘' : isOverdue ? '지연' : t.due) || '',
+    overdue: isOverdue || t.overdue || false,
+    isToday: isToday || (t.due && t.due.startsWith('오늘')) || false,
+  };
+}
+
+function filterTodos(rawTodos, view) {
+  const todos = rawTodos.map(normalizeTodo);
   switch (view) {
-    case "today":    return todos.filter((t) => t.due && t.due.startsWith("오늘") && !t.done);
-    case "upcoming": return todos.filter((t) => !t.done && !t.overdue && !t.due.startsWith("오늘"));
-    case "overdue":  return todos.filter((t) => t.overdue);
+    case "today":    return todos.filter((t) => t.isToday && !t.done);
+    case "upcoming": return todos.filter((t) => !t.done && !t.overdue && !t.isToday);
+    case "overdue":  return todos.filter((t) => t.overdue && !t.done);
     case "done":     return todos.filter((t) => t.done);
     case "inbox":
     default:         return todos.filter((t) => !t.done);
@@ -25,20 +47,20 @@ function filterTodos(todos, view) {
 }
 
 function groupBy(todos, view) {
-  if (view === "today") return [{ label: "오늘 · 5월 15일 금", items: todos }];
+  if (view === "today") return [{ label: "오늘", items: todos }];
   if (view === "overdue") return [{ label: "지연됨", items: todos }];
   if (view === "done") return [{ label: "최근 완료", items: todos }];
   if (view === "upcoming") {
-    const tomorrow = todos.filter((t) => t.due.startsWith("내일"));
-    const week = todos.filter((t) => !t.due.startsWith("내일"));
+    const tomorrow = todos.filter((t) => t.due && t.due.startsWith("내일"));
+    const week = todos.filter((t) => !t.due || !t.due.startsWith("내일"));
     return [
       { label: "내일", items: tomorrow },
       { label: "이번 주", items: week },
     ].filter((g) => g.items.length);
   }
   const overdue = todos.filter((t) => t.overdue);
-  const today = todos.filter((t) => t.due.startsWith("오늘"));
-  const rest = todos.filter((t) => !t.overdue && !t.due.startsWith("오늘"));
+  const today = todos.filter((t) => t.isToday);
+  const rest = todos.filter((t) => !t.overdue && !t.isToday);
   return [
     { label: "지연", items: overdue },
     { label: "오늘", items: today },
@@ -363,24 +385,47 @@ function DetailPanel({ t, onClose, onToggleSub, onToggle, onStar }) {
   );
 }
 
-export default function ScreenMain({ view, todos, setTodos, selected, setSelected }) {
+export default function ScreenMain({
+  view, todos, setTodos, selected, setSelected,
+  toggleDone, updateTodo,
+}) {
+  const safeTodos = Array.isArray(todos) ? todos : [];
   const meta = VIEW_META[view] || VIEW_META.inbox;
-  const filtered = filterTodos(todos, view);
+  const filtered = filterTodos(safeTodos, view);
   const groups = groupBy(filtered, view);
 
-  const toggleTodo = (id) => {
-    setTodos(todos.map((t) => t.id === id ? { ...t, done: !t.done } : t));
-  };
-  const toggleSub = (todoId, subId) => {
-    setTodos(todos.map((t) => t.id !== todoId ? t : {
-      ...t, subs: t.subs.map((s) => s.id !== subId ? s : { ...s, done: !s.done }),
-    }));
-  };
-  const toggleStar = (id) => {
-    setTodos(todos.map((t) => t.id === id ? { ...t, starred: !t.starred } : t));
+  const toggleTodo = async (id) => {
+    const t = safeTodos.find((todo) => todo.id === id);
+    if (!t) return;
+    const newDone = !t.done;
+    // 낙관적 업데이트 (즉각적인 UI 반응)
+    setTodos(safeTodos.map((todo) => todo.id === id ? { ...todo, done: newDone } : todo));
+    // 서버 동기화
+    if (toggleDone) await toggleDone(id, newDone);
   };
 
-  const sel = todos.find((t) => t.id === selected);
+  const toggleSub = (todoId, subId) => {
+    setTodos(safeTodos.map((t) => t.id !== todoId ? t : {
+      ...t,
+      subtasks: (t.subtasks || t.subs || []).map((s) =>
+        s.id !== subId ? s : { ...s, done: !s.done }
+      ),
+      subs: (t.subs || t.subtasks || []).map((s) =>
+        s.id !== subId ? s : { ...s, done: !s.done }
+      ),
+    }));
+  };
+
+  const toggleStar = async (id) => {
+    const t = safeTodos.find((todo) => todo.id === id);
+    if (!t) return;
+    const newStarred = !t.starred;
+    setTodos(safeTodos.map((todo) => todo.id === id ? { ...todo, starred: newStarred } : todo));
+    if (updateTodo) await updateTodo(id, { starred: newStarred });
+  };
+
+  const sel = safeTodos.find((t) => t.id === selected);
+  const normalizedSel = sel ? normalizeTodo(sel) : null;
 
   return (
     <div style={{
@@ -402,7 +447,31 @@ export default function ScreenMain({ view, todos, setTodos, selected, setSelecte
           padding: "8px 28px 32px",
         }}>
           <ComposeRow />
-          {filtered.length === 0 && (
+
+          {/* 신규 사용자 빈 상태 — 할 일 0개 */}
+          {safeTodos.length === 0 && (
+            <div style={{
+              padding: "80px 0", textAlign: "center",
+              color: "var(--fg-3)", fontSize: 14,
+            }}>
+              <div style={{
+                width: 64, height: 64, borderRadius: 16,
+                background: "var(--color-surface-secondary)",
+                display: "inline-flex", alignItems: "center", justifyContent: "center",
+                marginBottom: 16, color: "var(--fg-4)",
+              }}>
+                <I.Check size={28} />
+              </div>
+              <div style={{ fontSize: 18, color: "var(--fg-1)", fontWeight: 600, marginBottom: 8 }}>
+                아직 할 일이 없어요
+              </div>
+              <div style={{ fontSize: 14, color: "var(--fg-3)" }}>
+                위의 입력창에서 첫 번째 할 일을 추가해 보세요.
+              </div>
+            </div>
+          )}
+
+          {safeTodos.length > 0 && filtered.length === 0 && (
             <div style={{
               padding: "80px 0", textAlign: "center",
               color: "var(--fg-3)", fontSize: 14,
@@ -443,18 +512,18 @@ export default function ScreenMain({ view, todos, setTodos, selected, setSelecte
       </section>
 
       {/* RIGHT: detail panel */}
-      {sel && (
+      {normalizedSel && (
         <aside style={{
           height: "100%", overflow: "auto",
           borderLeft: "1px solid var(--color-border)",
           background: "var(--color-background)",
         }}>
           <DetailPanel
-            t={sel}
+            t={normalizedSel}
             onClose={() => setSelected(null)}
-            onToggleSub={(subId) => toggleSub(sel.id, subId)}
-            onToggle={() => toggleTodo(sel.id)}
-            onStar={() => toggleStar(sel.id)}
+            onToggleSub={(subId) => toggleSub(normalizedSel.id, subId)}
+            onToggle={() => toggleTodo(normalizedSel.id)}
+            onStar={() => toggleStar(normalizedSel.id)}
           />
         </aside>
       )}

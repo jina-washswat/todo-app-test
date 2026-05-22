@@ -1,5 +1,5 @@
 import Icons from '../icons';
-import { CATEGORIES, TODOS } from '../data';
+import { CATEGORIES } from '../data';
 import { CatDot, IconBtn, Avatar, Kbd } from './shared';
 
 const I = Icons;
@@ -15,12 +15,107 @@ function SectionLabel({ children, style }) {
   );
 }
 
-export default function Sidebar({ activeView, setActiveView, activeScreen, setScreen, density }) {
-  const todayCount = TODOS.filter((t) => t.due && t.due.startsWith("오늘") && !t.done).length;
-  const overdueCount = TODOS.filter((t) => t.overdue).length;
-  const inboxCount = TODOS.filter((t) => !t.done).length;
-  const doneCount = TODOS.filter((t) => t.done).length;
-  const upcomingCount = TODOS.filter((t) => !t.done && !t.overdue && !t.due.startsWith("오늘")).length;
+function Item({ id, icon, name, count, accent, danger, kbd, pad, activeView, activeScreen, setActiveView, setScreen }) {
+  const Icon = icon;
+  const isActive = id === activeView && activeScreen === "main";
+  return (
+    <button
+      type="button"
+      onClick={() => { setActiveView(id); setScreen("main"); }}
+      style={{
+        display: "flex", alignItems: "center", gap: 10, width: "100%",
+        padding: `${pad}px 10px`,
+        border: "none", borderRadius: 8,
+        background: isActive ? "var(--color-surface-secondary)" : "transparent",
+        color: isActive ? "var(--fg-1)" : "var(--fg-2)",
+        fontSize: 14, fontWeight: isActive ? 600 : 500, fontFamily: "inherit",
+        cursor: "pointer", textAlign: "left",
+        transition: "background .12s",
+      }}
+      onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--color-surface-secondary)"; }}
+      onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+    >
+      <Icon size={16} style={{ color: danger ? "var(--color-danger)" : (accent ? "var(--color-accent)" : "currentColor") }} />
+      <span style={{ flex: 1 }}>{name}</span>
+      {kbd && <Kbd>{kbd}</Kbd>}
+      {count != null && (
+        <span style={{
+          fontSize: 12, fontVariantNumeric: "tabular-nums",
+          color: danger ? "var(--color-danger)" : "var(--fg-3)",
+          fontWeight: 500, minWidth: 16, textAlign: "right",
+        }}>{count}</span>
+      )}
+    </button>
+  );
+}
+
+function NavBtn({ id, icon, name, kbd, pad, activeScreen, setScreen }) {
+  const Icon = icon;
+  const isActive = activeScreen === id;
+  return (
+    <button
+      type="button"
+      onClick={() => setScreen(id)}
+      style={{
+        display: "flex", alignItems: "center", gap: 10, width: "100%",
+        padding: `${pad}px 10px`,
+        border: "none", borderRadius: 8,
+        background: isActive ? "var(--color-surface-secondary)" : "transparent",
+        color: isActive ? "var(--fg-1)" : "var(--fg-2)",
+        fontSize: 14, fontWeight: isActive ? 600 : 500, fontFamily: "inherit",
+        cursor: "pointer", textAlign: "left",
+      }}
+      onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--color-surface-secondary)"; }}
+      onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
+    >
+      <Icon size={16} />
+      <span style={{ flex: 1 }}>{name}</span>
+      {kbd && <Kbd>{kbd}</Kbd>}
+    </button>
+  );
+}
+
+export default function Sidebar({
+  activeView, setActiveView, activeScreen, setScreen, density,
+  user, onSignOut, todos = [],
+}) {
+  // todos가 배열인지 확인
+  const safeTodos = Array.isArray(todos) ? todos : [];
+
+  // 오늘 날짜 기준 필터 (due_label 또는 due_date 사용)
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+
+  const todayCount = safeTodos.filter((t) => {
+    if (t.done) return false;
+    if (t.due_label && t.due_label.startsWith('오늘')) return true;
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      return d >= today && d < tomorrow;
+    }
+    return false;
+  }).length;
+
+  const overdueCount = safeTodos.filter((t) => {
+    if (t.done) return false;
+    if (t.due_date) {
+      return new Date(t.due_date) < today;
+    }
+    return false;
+  }).length;
+
+  const doneCount = safeTodos.filter((t) => t.done).length;
+  const inboxCount = safeTodos.filter((t) => !t.done).length;
+  const upcomingCount = safeTodos.filter((t) => {
+    if (t.done) return false;
+    if (t.due_date) {
+      const d = new Date(t.due_date);
+      return d >= tomorrow;
+    }
+    return false;
+  }).length;
 
   const COUNTS = {
     today: todayCount, upcoming: upcomingCount, overdue: overdueCount,
@@ -28,66 +123,11 @@ export default function Sidebar({ activeView, setActiveView, activeScreen, setSc
   };
 
   const pad = density === "spacious" ? 10 : 7;
+  const ctx = { pad, activeView, activeScreen, setActiveView, setScreen };
 
-  function Item({ id, icon, name, count, accent, danger, kbd }) {
-    const Icon = icon;
-    const isActive = id === activeView && activeScreen === "main";
-    return (
-      <button
-        type="button"
-        onClick={() => { setActiveView(id); setScreen("main"); }}
-        style={{
-          display: "flex", alignItems: "center", gap: 10, width: "100%",
-          padding: `${pad}px 10px`,
-          border: "none", borderRadius: 8,
-          background: isActive ? "var(--color-surface-secondary)" : "transparent",
-          color: isActive ? "var(--fg-1)" : "var(--fg-2)",
-          fontSize: 14, fontWeight: isActive ? 600 : 500, fontFamily: "inherit",
-          cursor: "pointer", textAlign: "left",
-          transition: "background .12s",
-        }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--color-surface-secondary)"; }}
-        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
-      >
-        <Icon size={16} style={{ color: danger ? "var(--color-danger)" : (accent ? "var(--color-accent)" : "currentColor") }} />
-        <span style={{ flex: 1 }}>{name}</span>
-        {kbd && <Kbd>{kbd}</Kbd>}
-        {count != null && (
-          <span style={{
-            fontSize: 12, fontVariantNumeric: "tabular-nums",
-            color: danger ? "var(--color-danger)" : "var(--fg-3)",
-            fontWeight: 500, minWidth: 16, textAlign: "right",
-          }}>{count}</span>
-        )}
-      </button>
-    );
-  }
-
-  function NavBtn({ id, icon, name, kbd }) {
-    const Icon = icon;
-    const isActive = activeScreen === id;
-    return (
-      <button
-        type="button"
-        onClick={() => setScreen(id)}
-        style={{
-          display: "flex", alignItems: "center", gap: 10, width: "100%",
-          padding: `${pad}px 10px`,
-          border: "none", borderRadius: 8,
-          background: isActive ? "var(--color-surface-secondary)" : "transparent",
-          color: isActive ? "var(--fg-1)" : "var(--fg-2)",
-          fontSize: 14, fontWeight: isActive ? 600 : 500, fontFamily: "inherit",
-          cursor: "pointer", textAlign: "left",
-        }}
-        onMouseEnter={(e) => { if (!isActive) e.currentTarget.style.background = "var(--color-surface-secondary)"; }}
-        onMouseLeave={(e) => { if (!isActive) e.currentTarget.style.background = "transparent"; }}
-      >
-        <Icon size={16} />
-        <span style={{ flex: 1 }}>{name}</span>
-        {kbd && <Kbd>{kbd}</Kbd>}
-      </button>
-    );
-  }
+  // 사용자 이름: 이메일 @ 앞부분 or 기본값
+  const displayName = user?.email ? user.email.split('@')[0] : '사용자';
+  const displayEmail = user?.email || '';
 
   return (
     <aside style={{
@@ -131,16 +171,16 @@ export default function Sidebar({ activeView, setActiveView, activeScreen, setSc
 
       {/* Views */}
       <SectionLabel>뷰</SectionLabel>
-      <Item id="today"    icon={I.Today}    name="오늘"       count={COUNTS.today}    accent kbd="1" />
-      <Item id="upcoming" icon={I.Upcoming} name="예정"       count={COUNTS.upcoming} kbd="2" />
-      <Item id="overdue"  icon={I.Overdue}  name="지연"       count={COUNTS.overdue}  danger kbd="3" />
-      <Item id="inbox"    icon={I.Inbox}    name="받은편지함" count={COUNTS.inbox}    kbd="4" />
-      <Item id="done"     icon={I.Done}     name="완료"       count={COUNTS.done}     kbd="5" />
+      <Item {...ctx} id="today"    icon={I.Today}    name="오늘"       count={COUNTS.today}    accent kbd="1" />
+      <Item {...ctx} id="upcoming" icon={I.Upcoming} name="예정"       count={COUNTS.upcoming} kbd="2" />
+      <Item {...ctx} id="overdue"  icon={I.Overdue}  name="지연"       count={COUNTS.overdue}  danger kbd="3" />
+      <Item {...ctx} id="inbox"    icon={I.Inbox}    name="받은편지함" count={COUNTS.inbox}    kbd="4" />
+      <Item {...ctx} id="done"     icon={I.Done}     name="완료"       count={COUNTS.done}     kbd="5" />
 
       {/* Screens */}
       <SectionLabel style={{ marginTop: 14 }}>둘러보기</SectionLabel>
-      <NavBtn id="calendar" icon={I.Calendar} name="캘린더" kbd="C" />
-      <NavBtn id="stats"    icon={I.Chart}    name="통계"   kbd="S" />
+      <NavBtn {...ctx} id="calendar" icon={I.Calendar} name="캘린더" kbd="C" />
+      <NavBtn {...ctx} id="stats"    icon={I.Chart}    name="통계"   kbd="S" />
 
       {/* Categories */}
       <SectionLabel style={{ marginTop: 14, display: "flex", justifyContent: "space-between" }}>
@@ -151,7 +191,7 @@ export default function Sidebar({ activeView, setActiveView, activeScreen, setSc
         }}><I.Plus size={12} /></button>
       </SectionLabel>
       {CATEGORIES.map((c) => {
-        const count = TODOS.filter((t) => t.cat === c.id && !t.done).length;
+        const count = safeTodos.filter((t) => t.category === c.id && !t.done).length;
         return (
           <button key={c.id} type="button"
             style={{
@@ -173,20 +213,43 @@ export default function Sidebar({ activeView, setActiveView, activeScreen, setSc
 
       <div style={{ flex: 1 }} />
 
-      {/* footer — user */}
+      {/* footer — user + 로그아웃 */}
       <div style={{
-        display: "flex", alignItems: "center", gap: 10,
-        padding: "10px 10px",
         borderTop: "1px solid var(--color-border)",
+        paddingTop: 8,
       }}>
-        <Avatar name="민준" size={30} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--fg-1)", lineHeight: 1.2 }}>김민준</div>
-          <div style={{ fontSize: 12, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            minjun@company.co.kr
+        <div style={{
+          display: "flex", alignItems: "center", gap: 10,
+          padding: "10px 10px",
+        }}>
+          <Avatar name={displayName} size={30} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13, fontWeight: 600, color: "var(--fg-1)", lineHeight: 1.2 }}>
+              {displayName}
+            </div>
+            <div style={{ fontSize: 12, color: "var(--fg-3)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {displayEmail}
+            </div>
           </div>
+          <IconBtn icon={I.Gear} label="설정" size={28} />
         </div>
-        <IconBtn icon={I.Gear} label="설정" size={28} />
+
+        <button
+          type="button"
+          onClick={onSignOut}
+          style={{
+            display: "flex", alignItems: "center", gap: 8, width: "100%",
+            padding: "8px 10px",
+            border: "none", borderRadius: 8, background: "transparent",
+            color: "var(--fg-3)", fontSize: 13, fontFamily: "inherit",
+            cursor: "pointer", textAlign: "left",
+          }}
+          onMouseEnter={(e) => e.currentTarget.style.background = "var(--color-surface-secondary)"}
+          onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
+        >
+          <I.Gear size={14} />
+          <span>로그아웃</span>
+        </button>
       </div>
     </aside>
   );

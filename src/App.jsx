@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react';
-import { TODOS } from './data';
+import { useEffect } from 'react';
 import {
   useTweaks, TweaksPanel, TweakSection,
   TweakRadio, TweakColor,
@@ -9,13 +8,15 @@ import ScreenLogin from './components/screens/ScreenLogin';
 import ScreenMain from './components/screens/ScreenMain';
 import ScreenCalendar from './components/screens/ScreenCalendar';
 import ScreenStats from './components/screens/ScreenStats';
+import { useAuth } from './hooks/useAuth';
+import { useTodos } from './hooks/useTodos';
+import { useState } from 'react';
 
 const TWEAK_DEFAULTS = {
   theme: "light",
   accent: "#006fee",
   density: "spacious",
   rounded: "soft",
-  showLogin: false,
 };
 
 const ACCENT_OPTIONS = [
@@ -64,20 +65,18 @@ function applyTheme(t) {
 
 export default function App() {
   const [tweaks, setTweak] = useTweaks(TWEAK_DEFAULTS);
-  const [signedIn, setSignedIn] = useState(!tweaks.showLogin);
   const [screen, setScreen] = useState("main");
   const [view, setView] = useState("today");
-  const [todos, setTodos] = useState(TODOS);
-  const [selected, setSelected] = useState(1);
+  const [selected, setSelected] = useState(null);
+
+  // 실제 Supabase 인증
+  const { session, loading: authLoading, signOut } = useAuth();
+  const { todos, setTodos, createTodo, updateTodo, deleteTodo, toggleDone } = useTodos(session?.user?.id);
 
   useEffect(() => { applyTheme(tweaks); }, [tweaks.theme, tweaks.accent, tweaks.rounded]);
 
   useEffect(() => {
-    if (tweaks.showLogin) setSignedIn(false);
-  }, [tweaks.showLogin]);
-
-  useEffect(() => {
-    if (!signedIn) return;
+    if (!session) return;
     const onKey = (e) => {
       if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.isContentEditable) return;
       const map = { 1: "today", 2: "upcoming", 3: "overdue", 4: "inbox", 5: "done" };
@@ -89,7 +88,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [signedIn]);
+  }, [session]);
 
   const tweaksPanel = (
     <TweaksPanel title="Tweaks">
@@ -129,7 +128,7 @@ export default function App() {
       <TweakSection label="Navigation" />
       <TweakRadio
         label="Screen"
-        value={signedIn ? screen : "login"}
+        value={session ? screen : "login"}
         options={[
           { value: "login",    label: "Login" },
           { value: "main",     label: "Main"  },
@@ -137,17 +136,23 @@ export default function App() {
           { value: "stats",    label: "통계"  },
         ]}
         onChange={(v) => {
-          if (v === "login") { setSignedIn(false); }
-          else { setSignedIn(true); setScreen(v); }
+          if (v === "login") { signOut(); }
+          else { setScreen(v); }
         }}
       />
     </TweaksPanel>
   );
 
-  if (!signedIn) {
+  // 세션 확인 중 — 빈 화면 flash 방지
+  if (authLoading) {
+    return null;
+  }
+
+  // 비로그인 상태 → 로그인 화면 (인증 게이트)
+  if (!session) {
     return (
       <>
-        <ScreenLogin onSignIn={() => setSignedIn(true)} />
+        <ScreenLogin onSignIn={() => {}} />
         {tweaksPanel}
       </>
     );
@@ -162,6 +167,9 @@ export default function App() {
           activeScreen={screen}
           setScreen={setScreen}
           density={tweaks.density}
+          user={session.user}
+          onSignOut={signOut}
+          todos={todos}
         />
         {screen === "main" && (
           <ScreenMain
@@ -170,6 +178,10 @@ export default function App() {
             setTodos={setTodos}
             selected={selected}
             setSelected={setSelected}
+            createTodo={createTodo}
+            updateTodo={updateTodo}
+            deleteTodo={deleteTodo}
+            toggleDone={toggleDone}
           />
         )}
         {screen === "calendar" && <ScreenCalendar />}
