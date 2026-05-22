@@ -1,0 +1,58 @@
+:root {
+  --font-sans: "Pretendard Variable", "Pretendard", system-ui, -apple-system,
+               "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --cat-work:    oklch(63% 0.16 264);
+  --cat-personal:oklch(70% 0.16 145);
+  --cat-study:   oklch(70% 0.16 50);
+  --cat-health:  oklch(65% 0.17 18);
+  --cat-shop:    oklch(70% 0.16 305);
+}
+
+html, body { height: 100%; margin: 0; }
+html { overflow: auto; }
+
+body {
+  font-family: var(--font-sans);
+  background: var(--color-background);
+  color: var(--fg-1);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-width: 1100px;
+  overflow: hidden;
+}
+
+#root { height: 100%; }
+
+h1, h2, h3, h4, h5, p, span, div, button, label, li, a {
+  word-break: keep-all;
+}
+
+h1, h2, h3, h4, h5 { letter-spacing: -0.02em; }
+
+.kbd {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 18px; min-width: 18px; padding: 0 5px;
+  font-family: var(--font-mono); font-size: 10.5px; font-weight: 500;
+  color: var(--fg-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in oklab, var(--color-gray-400) 40%, transparent);
+  border-radius: 999px; border: 3px solid transparent; background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--color-gray-500) 60%, transparent);
+  background-clip: content-box; border: 3px solid transparent;
+}
+
+::selection { background: var(--color-accent-soft); color: var(--color-accent-soft-foreground); }
+
+*, *::before, *::after { box-sizing: border-box; }
